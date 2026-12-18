@@ -13,6 +13,9 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 
+const AMBUSHER_LOOKAHEAD = 4; // celdas delante de Pac-Man
+const FLANKER_PIVOT = 2;      // celdas delante de Pac-Man para el pivote
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -110,32 +113,109 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
-function decideGhost( game, g ) {
-  const grid = game.grid;
-  const p = game.pacman;
-
+// Direcciones permitidas para un fantasma, sin giro de 180 salvo callejon.
+function ghostChoices( grid, g ) {
   const options = Object.keys( DIRS ).filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
   );
   // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  return options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+}
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
+// Primera direccion (de choices) sobre una ruta minima hasta target.
+// BFS desde target sobre celdas transitables para 'ghost', envolviendo
+// el tunel en TUNNEL_ROW.
+function bfsFirstStep( grid, from, target, choices ) {
+  const width = grid[ 0 ].length;
+  const height = grid.length;
+  const dist = grid.map( ( row ) => row.map( () => Infinity ) );
+
+  if ( target.x >= 0 && target.x < width && target.y >= 0 && target.y < height &&
+       !isWall( grid, target.x, target.y, 'ghost' ) ) {
+    dist[ target.y ][ target.x ] = 0;
+    const queue = [ { x: target.x, y: target.y } ];
+    for ( let head = 0; head < queue.length; head++ ) {
+      const cell = queue[ head ];
+      for ( const dir of Object.keys( DIRS ) ) {
+        const d = DIRS[ dir ];
+        let nx = cell.x + d.x;
+        const ny = cell.y + d.y;
+        if ( ny === TUNNEL_ROW ) {
+          if ( nx < 0 ) nx += width;
+          else if ( nx >= width ) nx -= width;
+        }
+        if ( nx < 0 || nx >= width || ny < 0 || ny >= height ) continue;
+        if ( isWall( grid, nx, ny, 'ghost' ) ) continue;
+        if ( dist[ ny ][ nx ] !== Infinity ) continue;
+        dist[ ny ][ nx ] = dist[ cell.y ][ cell.x ] + 1;
+        queue.push( { x: nx, y: ny } );
       }
     }
-    g.dir = best;
+  }
+
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    let nx = from.x + d.x;
+    const ny = from.y + d.y;
+    if ( ny === TUNNEL_ROW ) {
+      if ( nx < 0 ) nx += width;
+      else if ( nx >= width ) nx -= width;
+    }
+    if ( nx < 0 || nx >= width || ny < 0 || ny >= height ) continue;
+    if ( dist[ ny ][ nx ] < bestDist ) {
+      bestDist = dist[ ny ][ nx ];
+      best = dir;
+    }
+  }
+  return best;
+}
+
+// Direccion permitida cuya celda vecina queda mas cerca (Manhattan) de target.
+function pickTowardTarget( choices, from, target ) {
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const dist = Math.abs( from.x + d.x - target.x ) + Math.abs( from.y + d.y - target.y );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
+    }
+  }
+  return best;
+}
+
+function decideGhost( game, g ) {
+  const grid = game.grid;
+  const p = game.pacman;
+  const choices = ghostChoices( grid, g );
+  const from = { x: g.x, y: g.y };
+
+  if ( g.kind === 'aggressive' ) {
+    const target = { x: Math.round( p.x ), y: Math.round( p.y ) };
+    g.dir = bfsFirstStep( grid, from, target, choices );
+  } else if ( g.kind === 'ambusher' ) {
+    const pd = DIRS[ p.dir ];
+    const target = {
+      x: Math.round( p.x ) + AMBUSHER_LOOKAHEAD * pd.x,
+      y: Math.round( p.y ) + AMBUSHER_LOOKAHEAD * pd.y,
+    };
+    g.dir = pickTowardTarget( choices, from, target );
+  } else if ( g.kind === 'flanker' ) {
+    const pd = DIRS[ p.dir ];
+    const pivot = {
+      x: Math.round( p.x ) + FLANKER_PIVOT * pd.x,
+      y: Math.round( p.y ) + FLANKER_PIVOT * pd.y,
+    };
+    const red = game.ghosts.find( ( gh ) => gh.kind === 'aggressive' );
+    const redCell = red ? { x: Math.round( red.x ), y: Math.round( red.y ) } : pivot;
+    const target = {
+      x: 2 * pivot.x - redCell.x,
+      y: 2 * pivot.y - redCell.y,
+    };
+    g.dir = pickTowardTarget( choices, from, target );
   } else {
     g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
   }

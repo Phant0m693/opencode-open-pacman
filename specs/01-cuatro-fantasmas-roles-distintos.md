@@ -1,6 +1,6 @@
 # SPEC 01 — Cuatro fantasmas con roles distintos
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** Ninguna
 > **Date:** 2026-12-18
 > **Objective:** Pasar de dos a cuatro fantasmas y dar a cada uno un comportamiento de movimiento distinto, incluido un perseguidor agresivo que sigue la ruta más corta hacia Pac-Man a la misma velocidad que los demás.

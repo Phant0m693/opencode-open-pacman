@@ -13,6 +13,9 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 
+const AMBUSHER_LOOKAHEAD = 4; // celdas delante de Pac-Man
+const FLANKER_PIVOT = 2;      // celdas delante de Pac-Man para el pivote
+
 // Crea una partida nueva. Copia MAZE (pristino) a game.grid para poder comer
 // dots sin destruir el original, y reiniciar.
 function createGame() {
@@ -169,14 +172,50 @@ function bfsFirstStep( grid, from, target, choices ) {
   return best;
 }
 
+// Direccion permitida cuya celda vecina queda mas cerca (Manhattan) de target.
+function pickTowardTarget( choices, from, target ) {
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const dist = Math.abs( from.x + d.x - target.x ) + Math.abs( from.y + d.y - target.y );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
+    }
+  }
+  return best;
+}
+
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
   const choices = ghostChoices( grid, g );
+  const from = { x: g.x, y: g.y };
 
   if ( g.kind === 'aggressive' ) {
     const target = { x: Math.round( p.x ), y: Math.round( p.y ) };
-    g.dir = bfsFirstStep( grid, { x: g.x, y: g.y }, target, choices );
+    g.dir = bfsFirstStep( grid, from, target, choices );
+  } else if ( g.kind === 'ambusher' ) {
+    const pd = DIRS[ p.dir ];
+    const target = {
+      x: Math.round( p.x ) + AMBUSHER_LOOKAHEAD * pd.x,
+      y: Math.round( p.y ) + AMBUSHER_LOOKAHEAD * pd.y,
+    };
+    g.dir = pickTowardTarget( choices, from, target );
+  } else if ( g.kind === 'flanker' ) {
+    const pd = DIRS[ p.dir ];
+    const pivot = {
+      x: Math.round( p.x ) + FLANKER_PIVOT * pd.x,
+      y: Math.round( p.y ) + FLANKER_PIVOT * pd.y,
+    };
+    const red = game.ghosts.find( ( gh ) => gh.kind === 'aggressive' );
+    const redCell = red ? { x: Math.round( red.x ), y: Math.round( red.y ) } : pivot;
+    const target = {
+      x: 2 * pivot.x - redCell.x,
+      y: 2 * pivot.y - redCell.y,
+    };
+    g.dir = pickTowardTarget( choices, from, target );
   } else {
     g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
   }

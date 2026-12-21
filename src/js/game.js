@@ -13,6 +13,15 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
 const GHOST_SPEED = 0.1;    // 1/10 celda/frame
 
+// Retraso antes de poder salir de la pen, por rol (ms de tiempo jugable)
+const GHOST_RELEASE_DELAYS = {
+  aggressive: 0,
+  ambusher: 2000,
+  flanker: 4000,
+  random: 6000,
+};
+const MAX_FRAME_DELTA_MS = 100;
+
 const AMBUSHER_LOOKAHEAD = 4; // celdas delante de Pac-Man
 const FLANKER_PIVOT = 2;      // celdas delante de Pac-Man para el pivote
 
@@ -28,6 +37,8 @@ function createGame() {
 
   return {
     state: 'start',
+    elapsedMs: 0,
+    lastTime: null,
     score: 0,
     lives: 3,
     dotsRemaining: dots,
@@ -230,6 +241,8 @@ function decideGhost( game, g ) {
 }
 
 function moveGhost( game, g ) {
+  if ( !g.exitedPen && game.elapsedMs < GHOST_RELEASE_DELAYS[ g.kind ] ) return;
+
   const grid = game.grid;
   const width = grid[ 0 ].length;
 
@@ -248,6 +261,8 @@ function moveGhost( game, g ) {
 }
 
 function resetPositions( game ) {
+  game.elapsedMs = 0;
+  game.lastTime = null;
   const p = game.pacman;
   p.x = PACMAN_START.x;
   p.y = PACMAN_START.y;
@@ -266,6 +281,17 @@ function collides( a, b ) {
 }
 
 function update( game ) {
+  if ( game.state === 'playing' ) {
+    const now = performance.now();
+    if ( game.lastTime === null ) {
+      game.lastTime = now;
+    } else {
+      const rawDelta = now - game.lastTime;
+      game.lastTime = now;
+      if ( rawDelta <= MAX_FRAME_DELTA_MS ) game.elapsedMs += rawDelta;
+    }
+  }
+
   movePacman( game );
   game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 

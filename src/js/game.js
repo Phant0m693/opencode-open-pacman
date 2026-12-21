@@ -13,6 +13,8 @@ const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 const SIM_STEP_MS = 1000 / 60; // ≈ 16,667 ms por tick
 const PACMAN_SPEED = 0.125; // celdas/tick de 60 Hz -> alinea cada 8 ticks (7,5 celdas/s)
 const GHOST_SPEED = 0.1;    // celdas/tick de 60 Hz -> alinea cada 10 ticks (6 celdas/s)
+const FRIGHTENED_DURATION_MS = 6000;  // ms de tiempo jugable
+const FRIGHTENED_GHOST_SPEED = 0.05;  // celdas/tick; alinea cada 20 ticks (3 celdas/s)
 
 // Retraso antes de poder salir de la pen, por rol (ms de tiempo jugable)
 const GHOST_RELEASE_DELAYS = {
@@ -45,6 +47,7 @@ function createGame() {
   return {
     state: 'start',
     elapsedMs: 0,
+    frightenedUntilMs: 0, // fin del modo en la escala de elapsedMs; 0 = inactivo
     lastTime: null,
     accumulatorMs: 0,
     score: 0,
@@ -66,6 +69,7 @@ function createGame() {
       speed: GHOST_SPEED,
       kind: g.kind,
       exitedPen: false,
+      frightened: false,
     } ) ),
   };
 }
@@ -130,6 +134,14 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 50;
       game.powerPelletsRemaining--;
+      game.frightenedUntilMs = game.elapsedMs + FRIGHTENED_DURATION_MS;
+      for ( const g of game.ghosts ) {
+        if ( g.exitedPen && !g.frightened ) {
+          g.frightened = true;
+          g.speed = FRIGHTENED_GHOST_SPEED;
+          g.dir = OPPOSITE[ g.dir ];
+        }
+      }
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -227,6 +239,10 @@ function decideGhost( game, g ) {
   }
 
   const choices = ghostChoices( grid, g, false );
+  if ( g.frightened ) {
+    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    return;
+  }
   if ( g.kind === 'aggressive' ) {
     const target = { x: Math.round( p.x ), y: Math.round( p.y ) };
     g.dir = bfsFirstStep( grid, from, target, choices, false );
@@ -264,7 +280,15 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
-    if ( !g.exitedPen && g.y <= 11 ) g.exitedPen = true;
+    if ( !g.exitedPen && g.y <= 11 ) {
+      g.exitedPen = true;
+      if ( game.frightenedUntilMs > 0 && game.elapsedMs < game.frightenedUntilMs ) {
+        g.frightened = true;
+        g.speed = FRIGHTENED_GHOST_SPEED;
+      }
+    }
+    // Al caducar, 0.05 se conserva hasta esta celda alineada; aqui se restaura.
+    g.speed = g.frightened ? FRIGHTENED_GHOST_SPEED : GHOST_SPEED;
     decideGhost( game, g );
     if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', !g.exitedPen ) ) return;
   }
@@ -277,6 +301,7 @@ function moveGhost( game, g ) {
 
 function resetPositions( game ) {
   game.elapsedMs = 0;
+  game.frightenedUntilMs = 0;
   game.lastTime = null;
   game.accumulatorMs = 0;
   const p = game.pacman;
@@ -289,6 +314,8 @@ function resetPositions( game ) {
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
     g.exitedPen = false;
+    g.frightened = false;
+    g.speed = GHOST_SPEED;
   } );
 }
 
@@ -318,6 +345,11 @@ function update( game ) {
     game.accumulatorMs -= SIM_STEP_MS;
     if ( game.accumulatorMs < 0 ) game.accumulatorMs = 0;
     game.elapsedMs += SIM_STEP_MS;
+
+    if ( game.frightenedUntilMs > 0 && game.elapsedMs >= game.frightenedUntilMs ) {
+      game.frightenedUntilMs = 0;
+      game.ghosts.forEach( ( g ) => { g.frightened = false; } );
+    }
 
     movePacman( game );
     game.ghosts.forEach( ( g ) => moveGhost( game, g ) );

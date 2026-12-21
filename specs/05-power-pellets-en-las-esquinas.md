@@ -1,6 +1,6 @@
 # SPEC 05 — Power pellets en las cuatro esquinas
 
-> **Status:** Draft
+> **Status:** Implemented
 > **Depends on:** SPEC 01, SPEC 02, SPEC 03, SPEC 04
 > **Date:** 2026-12-21
 > **Objective:** Añadir cuatro power pellets coleccionables en las esquinas clásicas del laberinto que suman 50 puntos, cuentan para la victoria y se dibujan grandes y parpadeantes, sin modificar todavía el comportamiento de los fantasmas.

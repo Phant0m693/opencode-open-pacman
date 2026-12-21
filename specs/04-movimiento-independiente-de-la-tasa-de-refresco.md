@@ -1,6 +1,6 @@
 # SPEC 04 — Movimiento independiente de la tasa de refresco
 
-> **Status:** Approved
+> **Status:** Implemented
 > **Depends on:** SPEC 01, SPEC 02, SPEC 03
 > **Date:** 2026-12-21
 > **Objective:** Hacer que la velocidad de movimiento de Pac-Man y de los fantasmas, y la animación de la boca, sea independiente de la tasa de refresco mediante una simulación de paso fijo a 60 Hz.

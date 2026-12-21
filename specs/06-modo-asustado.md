@@ -1,6 +1,6 @@
 # SPEC 06 — Modo asustado de los fantasmas
 
-> **Status:** Draft
+> **Status:** Approved
 > **Depends on:** SPEC 01, SPEC 02, SPEC 03, SPEC 04, SPEC 05
 > **Date:** 2026-12-21
 > **Objective:** Añadir el modo asustado de 6 segundos que activa cada power pellet, con fantasmas azules que se mueven al azar y más lentos, aviso parpadeante en los últimos 2 segundos y reinicio al perder una vida, sin permitir aún comerlos.

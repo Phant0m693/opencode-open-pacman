@@ -7,6 +7,7 @@ const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
 const POWER_PELLET_RADIUS = 5; // px; los dots mantienen 2.5 px
+const PELLET_BLINK_MS = 200;   // 200 ms visible + 200 ms oculto
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -81,7 +82,10 @@ function drawDots( ctx, grid ) {
   }
 }
 
-function drawPowerPellets( ctx, grid ) {
+function drawPowerPellets( ctx, grid, nowMs ) {
+  // Parpadeo solo visual segun nowMs: en la ventana oculta no se dibuja,
+  // pero el tile 4 sigue en game.grid y se puede comer.
+  if ( Math.floor( nowMs / PELLET_BLINK_MS ) % 2 !== 0 ) return;
   ctx.fillStyle = DOT_COLOR;
   for ( let y = 0; y < grid.length; y++ ) {
     for ( let x = 0; x < grid[ 0 ].length; x++ ) {
@@ -177,7 +181,7 @@ function draw( ctx, game, nowMs ) {
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
-  drawPowerPellets( ctx, grid );
+  drawPowerPellets( ctx, grid, nowMs );
   drawPacman( ctx, game.pacman, nowMs );
   game.ghosts.forEach( ( g ) => drawGhost( ctx, g, GHOST_COLORS[ g.kind ] ) );
   drawHUD( ctx, game, W );

@@ -9,6 +9,9 @@ const DOT_COLOR = '#ffb897';
 const POWER_PELLET_RADIUS = 5; // px; los dots mantienen 2.5 px
 const PELLET_BLINK_MS = 200;   // 200 ms visible + 200 ms oculto
 const FRIGHTENED_COLOR = '#2121ff';
+const FRIGHTENED_FLASH_COLOR = '#ffffff';
+const FRIGHTENED_FLASH_MS = 2000;
+const FRIGHTENED_FLASH_INTERVAL_MS = 200;
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -118,6 +121,15 @@ function drawPacman( ctx, p, nowMs ) {
   ctx.fill();
 }
 
+// Color del aviso: azul salvo los ultimos 2000 ms, que alterna cada 200 ms
+// segun el tiempo jugable restante (elapsedMs/frightenedUntilMs, no nowMs).
+function frightenedColor( game ) {
+  const remaining = game.frightenedUntilMs - game.elapsedMs;
+  if ( remaining > FRIGHTENED_FLASH_MS ) return FRIGHTENED_COLOR;
+  const phase = Math.floor( ( FRIGHTENED_FLASH_MS - remaining ) / FRIGHTENED_FLASH_INTERVAL_MS );
+  return phase % 2 === 0 ? FRIGHTENED_COLOR : FRIGHTENED_FLASH_COLOR;
+}
+
 function drawGhost( ctx, g, color ) {
   const { cx, cy } = cellCenter( g.x, g.y );
   const r = TILE / 2 - 1;
@@ -184,7 +196,7 @@ function draw( ctx, game, nowMs ) {
   drawDots( ctx, grid );
   drawPowerPellets( ctx, grid, nowMs );
   drawPacman( ctx, game.pacman, nowMs );
-  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, g.frightened ? FRIGHTENED_COLOR : GHOST_COLORS[ g.kind ] ) );
+  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, g.frightened ? frightenedColor( game ) : GHOST_COLORS[ g.kind ] ) );
   drawHUD( ctx, game, W );
 }
 

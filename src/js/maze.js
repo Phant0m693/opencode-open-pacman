@@ -50,6 +50,7 @@ function parseTile( ch ) {
 const MAZE = MAZE_STR.map( ( row ) => row.split( '' ).map( parseTile ) );
 
 const TUNNEL_ROW = 14;
+const PEN_EXIT = { x: 13, y: 11 };
 const PACMAN_START = { x: 13, y: 23 };
 const GHOST_STARTS = [
   { x: 12, y: 14, kind: 'aggressive' }, // rojo
@@ -60,5 +61,6 @@ const GHOST_STARTS = [
 
 window.MAZE = MAZE;
 window.TUNNEL_ROW = TUNNEL_ROW;
+window.PEN_EXIT = PEN_EXIT;
 window.PACMAN_START = PACMAN_START;
 window.GHOST_STARTS = GHOST_STARTS;

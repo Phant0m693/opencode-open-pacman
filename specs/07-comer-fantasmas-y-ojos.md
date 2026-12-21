@@ -1,6 +1,6 @@
 # SPEC 07 — Comer fantasmas y ojos que vuelven a la pen
 
-> **Status:** Draft
+> **Status:** Implemented
 > **Depends on:** SPEC 01, SPEC 02, SPEC 03, SPEC 04, SPEC 05, SPEC 06
 > **Date:** 2026-12-21
 > **Objective:** Permitir que Pac-Man coma fantasmas asustados con combos de 200, 400, 800 y 1600 puntos y que los fantasmas comidos vuelvan como ojos a la pen, renazcan y salgan de nuevo para reanudar su rol.

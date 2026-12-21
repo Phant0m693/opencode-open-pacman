@@ -1,6 +1,6 @@
 // game.js
 // Estado y reglas. Depende de globals de maze.js: MAZE, TUNNEL_ROW,
-// PACMAN_START, GHOST_STARTS.
+// PEN_EXIT, PEN_REVIVE, PACMAN_START, GHOST_STARTS.
 
 const DIRS = {
   left: { x: -1, y: 0 },
@@ -15,6 +15,8 @@ const PACMAN_SPEED = 0.125; // celdas/tick de 60 Hz -> alinea cada 8 ticks (7,5 
 const GHOST_SPEED = 0.1;    // celdas/tick de 60 Hz -> alinea cada 10 ticks (6 celdas/s)
 const FRIGHTENED_DURATION_MS = 6000;  // ms de tiempo jugable
 const FRIGHTENED_GHOST_SPEED = 0.05;  // celdas/tick; alinea cada 20 ticks (3 celdas/s)
+const EYES_SPEED = 0.2; // celdas/tick; alinea cada 5 ticks (12 celdas/s)
+const GHOST_EAT_SCORES = [ 200, 400, 800, 1600 ];
 
 // Retraso antes de poder salir de la pen, por rol (ms de tiempo jugable)
 const GHOST_RELEASE_DELAYS = {
@@ -48,6 +50,7 @@ function createGame() {
     state: 'start',
     elapsedMs: 0,
     frightenedUntilMs: 0, // fin del modo en la escala de elapsedMs; 0 = inactivo
+    ghostCombo: 0, // fantasmas comidos desde el ultimo power pellet
     lastTime: null,
     accumulatorMs: 0,
     score: 0,
@@ -70,6 +73,7 @@ function createGame() {
       kind: g.kind,
       exitedPen: false,
       frightened: false,
+      eyes: false,
     } ) ),
   };
 }
@@ -135,8 +139,9 @@ function movePacman( game ) {
       game.score += 50;
       game.powerPelletsRemaining--;
       game.frightenedUntilMs = game.elapsedMs + FRIGHTENED_DURATION_MS;
+      game.ghostCombo = 0;
       for ( const g of game.ghosts ) {
-        if ( g.exitedPen && !g.frightened ) {
+        if ( g.exitedPen && !g.frightened && !g.eyes ) {
           g.frightened = true;
           g.speed = FRIGHTENED_GHOST_SPEED;
           g.dir = OPPOSITE[ g.dir ];
@@ -160,6 +165,13 @@ function ghostChoices( grid, g, doorOpen ) {
   );
   // Sin salida (callejon): permitir el giro de 180.
   return options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+}
+
+// Direcciones permitidas para unos ojos, incluido el giro de 180.
+function eyeChoices( grid, g ) {
+  return Object.keys( DIRS ).filter(
+    ( dir ) => canMove( grid, g.x, g.y, dir, 'ghost', true )
+  );
 }
 
 // Primera direccion (de choices) sobre una ruta minima hasta target.
@@ -232,6 +244,11 @@ function decideGhost( game, g ) {
   const p = game.pacman;
   const from = { x: g.x, y: g.y };
 
+  if ( g.eyes ) {
+    g.dir = bfsFirstStep( grid, from, PEN_REVIVE, eyeChoices( grid, g ), true );
+    return;
+  }
+
   if ( !g.exitedPen ) {
     const choices = ghostChoices( grid, g, true );
     g.dir = bfsFirstStep( grid, from, PEN_EXIT, choices, true );
@@ -280,6 +297,16 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
+    if ( g.eyes && g.x === PEN_REVIVE.x && g.y === PEN_REVIVE.y ) {
+      // Renace y sigue en el mismo tick con la salida normal de la pen.
+      g.eyes = false;
+      g.frightened = false;
+      g.exitedPen = false;
+      g.dir = 'up';
+      g.speed = GHOST_SPEED;
+    } else if ( g.eyes ) {
+      g.speed = EYES_SPEED;
+    }
     if ( !g.exitedPen && g.y <= 11 ) {
       g.exitedPen = true;
       if ( game.frightenedUntilMs > 0 && game.elapsedMs < game.frightenedUntilMs ) {
@@ -288,9 +315,12 @@ function moveGhost( game, g ) {
       }
     }
     // Al caducar, 0.05 se conserva hasta esta celda alineada; aqui se restaura.
-    g.speed = g.frightened ? FRIGHTENED_GHOST_SPEED : GHOST_SPEED;
+    // Los ojos conservan EYES_SPEED puesta arriba.
+    if ( !g.eyes ) {
+      g.speed = g.frightened ? FRIGHTENED_GHOST_SPEED : GHOST_SPEED;
+    }
     decideGhost( game, g );
-    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', !g.exitedPen ) ) return;
+    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', g.eyes || !g.exitedPen ) ) return;
   }
 
   const d = DIRS[ g.dir ];
@@ -302,6 +332,7 @@ function moveGhost( game, g ) {
 function resetPositions( game ) {
   game.elapsedMs = 0;
   game.frightenedUntilMs = 0;
+  game.ghostCombo = 0;
   game.lastTime = null;
   game.accumulatorMs = 0;
   const p = game.pacman;
@@ -315,6 +346,7 @@ function resetPositions( game ) {
     g.dir = 'up';
     g.exitedPen = false;
     g.frightened = false;
+    g.eyes = false;
     g.speed = GHOST_SPEED;
   } );
 }
@@ -348,15 +380,18 @@ function update( game ) {
 
     if ( game.frightenedUntilMs > 0 && game.elapsedMs >= game.frightenedUntilMs ) {
       game.frightenedUntilMs = 0;
-      game.ghosts.forEach( ( g ) => { g.frightened = false; } );
+      game.ghostCombo = 0;
+      game.ghosts.forEach( ( g ) => { if ( !g.eyes ) g.frightened = false; } );
     }
 
     movePacman( game );
     game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
+    // Primero los peligrosos: si hay colision mortal se corta el tick
+    // sin comer fantasmas asustados. Los ojos se ignoran en ambas pasadas.
     let ended = false;
     for ( const g of game.ghosts ) {
-      if ( collides( game.pacman, g ) ) {
+      if ( !g.frightened && !g.eyes && collides( game.pacman, g ) ) {
         game.lives--;
         if ( game.lives <= 0 ) {
           game.state = 'lost';
@@ -370,6 +405,15 @@ function update( game ) {
       }
     }
     if ( ended ) break;
+
+    for ( const g of game.ghosts ) {
+      if ( g.frightened && !g.eyes && collides( game.pacman, g ) ) {
+        game.score += GHOST_EAT_SCORES[ Math.min( game.ghostCombo, 3 ) ];
+        game.ghostCombo++;
+        g.frightened = false;
+        g.eyes = true;
+      }
+    }
 
     if ( game.dotsRemaining <= 0 && game.powerPelletsRemaining <= 0 ) game.state = 'won';
   }

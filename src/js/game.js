@@ -10,8 +10,9 @@ const DIRS = {
 };
 const OPPOSITE = { left: 'right', right: 'left', up: 'down', down: 'up' };
 
-const PACMAN_SPEED = 0.125; // 1/8 celda/frame -> alinea cada 8 frames
-const GHOST_SPEED = 0.1;    // 1/10 celda/frame
+const SIM_STEP_MS = 1000 / 60; // ≈ 16,667 ms por tick
+const PACMAN_SPEED = 0.125; // celdas/tick de 60 Hz -> alinea cada 8 ticks (7,5 celdas/s)
+const GHOST_SPEED = 0.1;    // celdas/tick de 60 Hz -> alinea cada 10 ticks (6 celdas/s)
 
 // Retraso antes de poder salir de la pen, por rol (ms de tiempo jugable)
 const GHOST_RELEASE_DELAYS = {
@@ -39,6 +40,7 @@ function createGame() {
     state: 'start',
     elapsedMs: 0,
     lastTime: null,
+    accumulatorMs: 0,
     score: 0,
     lives: 3,
     dotsRemaining: dots,
@@ -263,6 +265,7 @@ function moveGhost( game, g ) {
 function resetPositions( game ) {
   game.elapsedMs = 0;
   game.lastTime = null;
+  game.accumulatorMs = 0;
   const p = game.pacman;
   p.x = PACMAN_START.x;
   p.y = PACMAN_START.y;
@@ -281,33 +284,50 @@ function collides( a, b ) {
 }
 
 function update( game ) {
-  if ( game.state === 'playing' ) {
-    const now = performance.now();
-    if ( game.lastTime === null ) {
-      game.lastTime = now;
-    } else {
-      const rawDelta = now - game.lastTime;
-      game.lastTime = now;
-      if ( rawDelta <= MAX_FRAME_DELTA_MS ) game.elapsedMs += rawDelta;
-    }
+  if ( game.state !== 'playing' ) return;
+
+  const now = performance.now();
+  // Primer update tras createGame()/resetPositions(): solo inicializa el reloj.
+  if ( game.lastTime === null ) {
+    game.lastTime = now;
+    return;
   }
 
-  movePacman( game );
-  game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+  const rawDelta = now - game.lastTime;
+  game.lastTime = now;
+  // Deltas grandes (p. ej. pestaña oculta): se descarta el tramo completo.
+  if ( rawDelta > MAX_FRAME_DELTA_MS ) return;
 
-  for ( const g of game.ghosts ) {
-    if ( collides( game.pacman, g ) ) {
-      game.lives--;
-      if ( game.lives <= 0 ) {
-        game.state = 'lost';
-        return;
+  game.accumulatorMs += rawDelta;
+
+  // El epsilon absorbe el error de coma flotante en múltiplos exactos (p. ej. 50 ms).
+  while ( game.accumulatorMs + 1e-9 >= SIM_STEP_MS && game.state === 'playing' ) {
+    game.accumulatorMs -= SIM_STEP_MS;
+    if ( game.accumulatorMs < 0 ) game.accumulatorMs = 0;
+    game.elapsedMs += SIM_STEP_MS;
+
+    movePacman( game );
+    game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
+
+    let ended = false;
+    for ( const g of game.ghosts ) {
+      if ( collides( game.pacman, g ) ) {
+        game.lives--;
+        if ( game.lives <= 0 ) {
+          game.state = 'lost';
+          ended = true;
+        } else {
+          // resetPositions() reinicia reloj y acumulador; no quedan ticks.
+          resetPositions( game );
+          ended = true;
+        }
+        break;
       }
-      resetPositions( game );
-      break;
     }
-  }
+    if ( ended ) break;
 
-  if ( game.dotsRemaining <= 0 ) game.state = 'won';
+    if ( game.dotsRemaining <= 0 ) game.state = 'won';
+  }
 }
 
 window.createGame = createGame;

@@ -7,7 +7,6 @@ const overlay = document.getElementById( 'overlay' );
 const actionBtn = document.getElementById( 'action-btn' );
 
 let game = createGame();
-let frame = 0;
 
 const KEY_DIR = {
   ArrowLeft: 'left',
@@ -39,15 +38,14 @@ function startGame() {
 
 if ( actionBtn ) actionBtn.addEventListener( 'click', startGame );
 
-function loop() {
-  frame++;
+function loop( nowMs ) {
   if ( game.state === 'playing' ) {
     update( game );
     if ( game.state === 'won' ) showOverlay( 'GANASTE', 'win', 'Reiniciar' );
     else if ( game.state === 'lost' ) showOverlay( 'PERDISTE', 'lose', 'Reiniciar' );
   }
-  draw( ctx, game, frame );
+  draw( ctx, game, nowMs );
   requestAnimationFrame( loop );
 }
 
-loop();
+requestAnimationFrame( loop );

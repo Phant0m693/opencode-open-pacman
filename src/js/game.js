@@ -16,6 +16,7 @@ const GHOST_SPEED = 0.1;    // celdas/tick de 60 Hz -> alinea cada 10 ticks (6 c
 const FRIGHTENED_DURATION_MS = 6000;  // ms de tiempo jugable
 const FRIGHTENED_GHOST_SPEED = 0.05;  // celdas/tick; alinea cada 20 ticks (3 celdas/s)
 const EYES_SPEED = 0.2; // celdas/tick; alinea cada 5 ticks (12 celdas/s)
+const GHOST_EAT_SCORES = [ 200, 400, 800, 1600 ];
 
 // Retraso antes de poder salir de la pen, por rol (ms de tiempo jugable)
 const GHOST_RELEASE_DELAYS = {
@@ -49,6 +50,7 @@ function createGame() {
     state: 'start',
     elapsedMs: 0,
     frightenedUntilMs: 0, // fin del modo en la escala de elapsedMs; 0 = inactivo
+    ghostCombo: 0, // fantasmas comidos desde el ultimo power pellet
     lastTime: null,
     accumulatorMs: 0,
     score: 0,
@@ -137,8 +139,9 @@ function movePacman( game ) {
       game.score += 50;
       game.powerPelletsRemaining--;
       game.frightenedUntilMs = game.elapsedMs + FRIGHTENED_DURATION_MS;
+      game.ghostCombo = 0;
       for ( const g of game.ghosts ) {
-        if ( g.exitedPen && !g.frightened ) {
+        if ( g.exitedPen && !g.frightened && !g.eyes ) {
           g.frightened = true;
           g.speed = FRIGHTENED_GHOST_SPEED;
           g.dir = OPPOSITE[ g.dir ];
@@ -329,6 +332,7 @@ function moveGhost( game, g ) {
 function resetPositions( game ) {
   game.elapsedMs = 0;
   game.frightenedUntilMs = 0;
+  game.ghostCombo = 0;
   game.lastTime = null;
   game.accumulatorMs = 0;
   const p = game.pacman;
@@ -376,15 +380,18 @@ function update( game ) {
 
     if ( game.frightenedUntilMs > 0 && game.elapsedMs >= game.frightenedUntilMs ) {
       game.frightenedUntilMs = 0;
-      game.ghosts.forEach( ( g ) => { g.frightened = false; } );
+      game.ghostCombo = 0;
+      game.ghosts.forEach( ( g ) => { if ( !g.eyes ) g.frightened = false; } );
     }
 
     movePacman( game );
     game.ghosts.forEach( ( g ) => moveGhost( game, g ) );
 
+    // Primero los peligrosos: si hay colision mortal se corta el tick
+    // sin comer fantasmas asustados. Los ojos se ignoran en ambas pasadas.
     let ended = false;
     for ( const g of game.ghosts ) {
-      if ( collides( game.pacman, g ) ) {
+      if ( !g.frightened && !g.eyes && collides( game.pacman, g ) ) {
         game.lives--;
         if ( game.lives <= 0 ) {
           game.state = 'lost';
@@ -398,6 +405,15 @@ function update( game ) {
       }
     }
     if ( ended ) break;
+
+    for ( const g of game.ghosts ) {
+      if ( g.frightened && !g.eyes && collides( game.pacman, g ) ) {
+        game.score += GHOST_EAT_SCORES[ Math.min( game.ghostCombo, 3 ) ];
+        game.ghostCombo++;
+        g.frightened = false;
+        g.eyes = true;
+      }
+    }
 
     if ( game.dotsRemaining <= 0 && game.powerPelletsRemaining <= 0 ) game.state = 'won';
   }

@@ -2,6 +2,7 @@
 // Dibujo arcade sobre canvas. Usa game.grid (no MAZE) para reflejar dots comidos.
 
 const TILE = 20;
+const MOUTH_RADIANS_PER_MS = 0.018; // 0,3 rad/frame a 60 Hz = 18 rad/s
 const WALL_COLOR = '#2121ff';
 const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
@@ -79,7 +80,7 @@ function drawDots( ctx, grid ) {
   }
 }
 
-function drawPacman( ctx, p, frame ) {
+function drawPacman( ctx, p, nowMs ) {
   const { cx, cy } = cellCenter( p.x, p.y );
   let rot = 0;
   if ( p.dir === 'right' ) rot = 0;
@@ -87,8 +88,8 @@ function drawPacman( ctx, p, frame ) {
   else if ( p.dir === 'left' ) rot = Math.PI;
   else if ( p.dir === 'up' ) rot = -Math.PI / 2;
 
-  // Boca animada: abre/cierra con el frame.
-  const open = ( Math.sin( frame * 0.3 ) * 0.5 + 0.5 ) * 0.28 + 0.02;
+  // Boca animada: abre/cierra con el tiempo real, a cualquier tasa de refresco.
+  const open = ( Math.sin( nowMs * MOUTH_RADIANS_PER_MS ) * 0.5 + 0.5 ) * 0.28 + 0.02;
 
   ctx.fillStyle = '#ffff00';
   ctx.beginPath();
@@ -151,7 +152,7 @@ const GHOST_COLORS = {
   random: '#ffb852',     // naranja
 };
 
-function draw( ctx, game, frame ) {
+function draw( ctx, game, nowMs ) {
   const grid = game.grid;
   const W = grid[ 0 ].length;
   const H = grid.length;
@@ -162,7 +163,7 @@ function draw( ctx, game, frame ) {
   drawWalls( ctx, grid );
   drawDoor( ctx, grid );
   drawDots( ctx, grid );
-  drawPacman( ctx, game.pacman, frame );
+  drawPacman( ctx, game.pacman, nowMs );
   game.ghosts.forEach( ( g ) => drawGhost( ctx, g, GHOST_COLORS[ g.kind ] ) );
   drawHUD( ctx, game, W );
 }

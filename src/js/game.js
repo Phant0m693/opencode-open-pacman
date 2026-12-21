@@ -34,7 +34,13 @@ function createGame() {
   grid[ PACMAN_START.y ][ PACMAN_START.x ] = 0;
 
   let dots = 0;
-  for ( const row of grid ) for ( const v of row ) if ( v === 2 ) dots++;
+  let powerPellets = 0;
+  for ( const row of grid ) {
+    for ( const v of row ) {
+      if ( v === 2 ) dots++;
+      else if ( v === 4 ) powerPellets++;
+    }
+  }
 
   return {
     state: 'start',
@@ -44,6 +50,7 @@ function createGame() {
     score: 0,
     lives: 3,
     dotsRemaining: dots,
+    powerPelletsRemaining: powerPellets,
     grid,
     pacman: {
       x: PACMAN_START.x,
@@ -117,6 +124,12 @@ function movePacman( game ) {
       grid[ p.y ][ p.x ] = 0;
       game.score += 10;
       game.dotsRemaining--;
+    }
+    // Comer power pellet.
+    if ( grid[ p.y ][ p.x ] === 4 ) {
+      grid[ p.y ][ p.x ] = 0;
+      game.score += 50;
+      game.powerPelletsRemaining--;
     }
     // Si no puede seguir, se detiene en la celda.
     if ( !canMove( grid, p.x, p.y, p.dir, 'pacman' ) ) return;
@@ -326,7 +339,7 @@ function update( game ) {
     }
     if ( ended ) break;
 
-    if ( game.dotsRemaining <= 0 ) game.state = 'won';
+    if ( game.dotsRemaining <= 0 && game.powerPelletsRemaining <= 0 ) game.state = 'won';
   }
 }
 

@@ -45,6 +45,7 @@ function createGame() {
       dir: 'up',
       speed: GHOST_SPEED,
       kind: g.kind,
+      exitedPen: false,
     } ) ),
   };
 }
@@ -55,25 +56,26 @@ function aligned( v ) {
 
 // Una celda es muro para el actor dado?
 //   pacman: bloqueado por pared (1) y puerta (3)
-//   ghost:  bloqueado solo por pared (1)
-function isWall( grid, x, y, actor ) {
+//   ghost:  bloqueado por pared (1); por puerta (3) salvo que doorOpen
+function isWall( grid, x, y, actor, doorOpen ) {
   if ( y < 0 || y >= grid.length ) return true;
   if ( x < 0 || x >= grid[ 0 ].length ) return true;
   const v = grid[ y ][ x ];
   if ( v === 1 ) return true;
   if ( v === 3 && actor === 'pacman' ) return true;
+  if ( v === 3 && actor === 'ghost' && !doorOpen ) return true;
   return false;
 }
 
 // Puede el actor avanzar desde (x,y) en la direccion dir?
-function canMove( grid, x, y, dir, actor ) {
+function canMove( grid, x, y, dir, actor, doorOpen ) {
   const d = DIRS[ dir ];
   if ( !d ) return false;
   const tx = x + d.x;
   const ty = y + d.y;
   // Tunel: salir por un borde en la fila del tunel siempre es valido.
   if ( ty === TUNNEL_ROW && ( tx < 0 || tx >= grid[ 0 ].length ) ) return true;
-  return !isWall( grid, tx, ty, actor );
+  return !isWall( grid, tx, ty, actor, doorOpen );
 }
 
 function wrapTunnel( a, width ) {
@@ -114,9 +116,9 @@ function movePacman( game ) {
 }
 
 // Direcciones permitidas para un fantasma, sin giro de 180 salvo callejon.
-function ghostChoices( grid, g ) {
+function ghostChoices( grid, g, doorOpen ) {
   const options = Object.keys( DIRS ).filter(
-    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
+    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost', doorOpen )
   );
   // Sin salida (callejon): permitir el giro de 180.
   return options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
@@ -125,13 +127,13 @@ function ghostChoices( grid, g ) {
 // Primera direccion (de choices) sobre una ruta minima hasta target.
 // BFS desde target sobre celdas transitables para 'ghost', envolviendo
 // el tunel en TUNNEL_ROW.
-function bfsFirstStep( grid, from, target, choices ) {
+function bfsFirstStep( grid, from, target, choices, doorOpen ) {
   const width = grid[ 0 ].length;
   const height = grid.length;
   const dist = grid.map( ( row ) => row.map( () => Infinity ) );
 
   if ( target.x >= 0 && target.x < width && target.y >= 0 && target.y < height &&
-       !isWall( grid, target.x, target.y, 'ghost' ) ) {
+       !isWall( grid, target.x, target.y, 'ghost', doorOpen ) ) {
     dist[ target.y ][ target.x ] = 0;
     const queue = [ { x: target.x, y: target.y } ];
     for ( let head = 0; head < queue.length; head++ ) {
@@ -145,7 +147,7 @@ function bfsFirstStep( grid, from, target, choices ) {
           else if ( nx >= width ) nx -= width;
         }
         if ( nx < 0 || nx >= width || ny < 0 || ny >= height ) continue;
-        if ( isWall( grid, nx, ny, 'ghost' ) ) continue;
+        if ( isWall( grid, nx, ny, 'ghost', doorOpen ) ) continue;
         if ( dist[ ny ][ nx ] !== Infinity ) continue;
         dist[ ny ][ nx ] = dist[ cell.y ][ cell.x ] + 1;
         queue.push( { x: nx, y: ny } );
@@ -190,12 +192,18 @@ function pickTowardTarget( choices, from, target ) {
 function decideGhost( game, g ) {
   const grid = game.grid;
   const p = game.pacman;
-  const choices = ghostChoices( grid, g );
   const from = { x: g.x, y: g.y };
 
+  if ( !g.exitedPen ) {
+    const choices = ghostChoices( grid, g, true );
+    g.dir = bfsFirstStep( grid, from, PEN_EXIT, choices, true );
+    return;
+  }
+
+  const choices = ghostChoices( grid, g, false );
   if ( g.kind === 'aggressive' ) {
     const target = { x: Math.round( p.x ), y: Math.round( p.y ) };
-    g.dir = bfsFirstStep( grid, from, target, choices );
+    g.dir = bfsFirstStep( grid, from, target, choices, false );
   } else if ( g.kind === 'ambusher' ) {
     const pd = DIRS[ p.dir ];
     const target = {
@@ -228,8 +236,9 @@ function moveGhost( game, g ) {
   if ( aligned( g.x ) && aligned( g.y ) ) {
     g.x = Math.round( g.x );
     g.y = Math.round( g.y );
+    if ( !g.exitedPen && g.y <= 11 ) g.exitedPen = true;
     decideGhost( game, g );
-    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost' ) ) return;
+    if ( !canMove( grid, g.x, g.y, g.dir, 'ghost', !g.exitedPen ) ) return;
   }
 
   const d = DIRS[ g.dir ];
@@ -248,6 +257,7 @@ function resetPositions( game ) {
     g.x = GHOST_STARTS[ i ].x;
     g.y = GHOST_STARTS[ i ].y;
     g.dir = 'up';
+    g.exitedPen = false;
   } );
 }
 

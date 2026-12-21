@@ -8,6 +8,7 @@ const DOOR_COLOR = '#ffb8ff';
 const DOT_COLOR = '#ffb897';
 const POWER_PELLET_RADIUS = 5; // px; los dots mantienen 2.5 px
 const PELLET_BLINK_MS = 200;   // 200 ms visible + 200 ms oculto
+const FRIGHTENED_COLOR = '#2121ff';
 
 function cellCenter( x, y ) {
   return { cx: x * TILE + TILE / 2, cy: y * TILE + TILE / 2 };
@@ -183,7 +184,7 @@ function draw( ctx, game, nowMs ) {
   drawDots( ctx, grid );
   drawPowerPellets( ctx, grid, nowMs );
   drawPacman( ctx, game.pacman, nowMs );
-  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, GHOST_COLORS[ g.kind ] ) );
+  game.ghosts.forEach( ( g ) => drawGhost( ctx, g, g.frightened ? FRIGHTENED_COLOR : GHOST_COLORS[ g.kind ] ) );
   drawHUD( ctx, game, W );
 }
 
